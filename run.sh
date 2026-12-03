@@ -32,9 +32,20 @@ echo -e "\n========================================"
 echo "Pornire server HTTP pentru vizualizarea IGV..."
 bash scripts/start_igv_server.sh 8000 data/output
 
+# Start the VegasSNP server (alignment + variant viewer, runs on this machine)
+echo -e "\n========================================"
+echo "Pornire server VegasSNP..."
+VEGASSNP_OK=1
+bash scripts/start_vegassnp_server.sh 8001 data/output/logs || VEGASSNP_OK=0
+
 echo -e "\n========================================"
 echo "Raportul IGV HTML este gata și serverul rulează!"
 echo "Îl poți accesa din browser la adresa de mai jos:"
 echo "http://localhost:8000/igv_report.html"
+if [ "${VEGASSNP_OK}" = "1" ]; then
+  echo ""
+  echo "VegasSNP (aliniere + variante, interactiv):"
+  echo "http://localhost:8001/"
+fi
 echo "(Apasă Cmd + Click pe link pentru a-l deschide)"
 echo -e "========================================\n"

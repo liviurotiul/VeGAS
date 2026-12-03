@@ -21,6 +21,13 @@ host_genomes_folder = config.get("host_genome", None)
 reference_genomes_folder = config.get("reference_genome", None)
 ccores = config.get("ccores", 1)
 
+# Optional Phred quality threshold applied identically to fastp, the classic assembly (bcftools)
+# and snippy, so that both callers use the same data. When unset, each tool keeps its standard settings.
+quality = config.get("quality", None)
+fastp_quality_arg = f"-q {quality}" if quality is not None else ""
+assembly_quality_arg = f"--min_baseq {quality}" if quality is not None else ""
+snippy_quality_arg = f"--basequal {quality}" if quality is not None else ""
+
 # Ensure the raw_data directory exists
 try:
     os.makedirs("raw_data", exist_ok=True)
@@ -163,7 +170,7 @@ rule fastp:
         "envs/fastp_env.yml"
     shell:
         "mkdir -p fastp && "
-        "fastp -i {input.R1} -I {input.R2} -o {output.R1} -O {output.R2} -h fastp/{wildcards.sample}_fastp.html -j fastp/{wildcards.sample}_fastp.json"
+        "fastp {fastp_quality_arg} -i {input.R1} -I {input.R2} -o {output.R1} -O {output.R2} -h fastp/{wildcards.sample}_fastp.html -j fastp/{wildcards.sample}_fastp.json"
 
 rule fastqc_raw:
     input:
@@ -271,7 +278,7 @@ rule assembly:
     shell:
         """
         echo 'Assembling {wildcards.sample}' &&
-        python {assembly_script} --r1 {input.R1} --r2 {input.R2} --references {input.index} --threads {ccores} --folder {work_directory}
+        python {assembly_script} --r1 {input.R1} --r2 {input.R2} --references {input.index} --threads {ccores} --folder {work_directory} {assembly_quality_arg}
         """
 
 rule QC_report:
@@ -383,7 +390,7 @@ rule snippy_per_sample:
         """
         mkdir -p snippy/{wildcards.sample}
         BEST_REF=$(cat {input.best_ref}).fasta
-        snippy --force --cpus {ccores} --outdir snippy/{wildcards.sample} --ref $BEST_REF --R1 {input.R1} --R2 {input.R2}
+        snippy --force --cpus {ccores} {snippy_quality_arg} --outdir snippy/{wildcards.sample} --ref $BEST_REF --R1 {input.R1} --R2 {input.R2}
         """
 
 rule snippy_core:

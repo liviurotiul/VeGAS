@@ -21,6 +21,9 @@ def parse_arguments():
     parser.add_argument("-t", "--host", dest="host", help="Path to host genomes", required=True)
     parser.add_argument("-w", "--overwrite", dest="overwrite", help="Overwrite the output directory if it exists", action="store_true")
     parser.add_argument("-cc", "--context_cores", dest="context_cores", help="The number of cores to use for context", default=1, type=int)
+    parser.add_argument("-q", "--quality", dest="quality", help="Minimum Phred base quality, applied the same way to fastp, the classic assembly and snippy (default: standard settings of each tool)", default=None, type=int)
+    parser.add_argument("--vegassnp-port", dest="vegassnp_port", help="Port of the VegasSNP server (default: 8001)", default=8001, type=int)
+    parser.add_argument("--no-vegassnp", dest="no_vegassnp", help="Do not start the VegasSNP server after the pipeline", action="store_true")
     return parser.parse_args()
 
 # ================= Logging & Colors =================
@@ -122,6 +125,25 @@ def remove_extra_files(base_folder, destination, valid_files):
     #             os.remove(os.path.join(fastqc_path, file))
     #             tqdm.write(f"[pegas] Removed '{file}'.")
 
+def start_vegassnp(install_path, output_dir, port):
+    """Start the VegasSNP server on this machine and return its URL (None if it could not be started).
+
+    Inside the Docker container (run.sh) the server is started by run.sh on the host instead, because
+    VegasSNP needs bowtie2/samtools/bcftools on the host and a port the user's browser can reach.
+    """
+    url = f"http://localhost:{port}/"
+    if os.path.exists("/.dockerenv"):
+        return None
+    repo_root = os.path.dirname(install_path)
+    script = os.path.join(repo_root, "scripts", "start_vegassnp_server.sh")
+    if not os.path.exists(script):
+        return None
+    try:
+        r = subprocess.run(["bash", script, str(port), os.path.join(os.path.abspath(output_dir), "logs")], cwd=repo_root)
+    except OSError:
+        return None
+    return url if r.returncode == 0 else None
+
 def main():
 
     install_path = os.path.dirname(os.path.realpath(__file__))
@@ -164,6 +186,8 @@ def main():
         f"reference_genome={reference}",
         f"ccores={ccores}",
     ]
+    if args.quality is not None:
+        config_params.append(f"quality={args.quality}")
     
     # List all FASTQ files in the raw_data_path and raw_data directories
     raw_data_files = list_fastq_files(data_dir)
@@ -259,6 +283,14 @@ def main():
         tqdm.write(f"Raportul IGV HTML este gata!")
         tqdm.write(f"Îl poți accesa din browser la adresa:")
         tqdm.write(f"file://{igv_report_path}")
+        if not args.no_vegassnp:
+            vegassnp_url = start_vegassnp(install_path, output_dir, args.vegassnp_port)
+            if vegassnp_url:
+                tqdm.write(f"\nVegasSNP (aliniere + variante, interactiv) rulează la adresa:")
+                tqdm.write(vegassnp_url)
+            elif not os.path.exists("/.dockerenv"):
+                tqdm.write(f"\nVegasSNP nu a putut fi pornit automat. Pornește-l manual:")
+                tqdm.write(f"python3 {os.path.join(os.path.dirname(install_path), 'vegasSNP', 'server.py')} --port {args.vegassnp_port}")
         if startup_warnings:
             tqdm.write(f"\n{YELLOW}AVERTISMENTE (probe ignorate):{RESET}")
             for w in startup_warnings:

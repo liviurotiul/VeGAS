@@ -16,6 +16,7 @@ def main():
     parser.add_argument("--r2", required=True, help="R2 FASTQ(.gz)")
     parser.add_argument("--threads", default="1", help="Threads for bcftools/bowtie2")
     parser.add_argument("--folder", required=True, help="Output folder")
+    parser.add_argument("--min_baseq", type=int, default=None, help="Minimum base quality for variant calling (default: bcftools standard)")
     args = parser.parse_args()
 
     # We will store outputs in: {args.folder}/assembly/
@@ -88,8 +89,9 @@ def main():
         run_cmd(f"samtools index {final_bam_sorted}")
         print("Best fasta is : ", best_fasta)
         # mpileup + call -> compressed VCF
+        baseq_arg = f"-Q {args.min_baseq} " if args.min_baseq is not None else ""
         mpileup_cmd = (
-            f"bcftools mpileup --threads {args.threads} "
+            f"bcftools mpileup --threads {args.threads} {baseq_arg}"
             f"-f {best_fasta} {final_bam_sorted}"
         )
         call_cmd = "bcftools call -mv -Oz -o {vcf}".format(vcf=final_vcf)
